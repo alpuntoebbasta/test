@@ -82,6 +82,7 @@ function parseNum(v) {
 
 async function call(payload) {
   if (!state.cfg.url || !state.cfg.token) throw new Error('config');
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(state.cfg.url)) throw new Error('url');
   const res = await fetch(state.cfg.url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -97,7 +98,7 @@ async function send(payload) {
     const r = await call(payload);
     return r;
   } catch (e) {
-    if (e.message === 'config') return { ok: false, error: 'Configura lo script in Impostazioni' };
+    if (e.message === 'config' || e.message === 'url') return { ok: false, error: 'Configura lo script in Impostazioni' };
     // Solo un errore di rete (TypeError) va in coda; una risposta strana dello script no.
     if (!(e instanceof TypeError)) return { ok: false, error: 'Risposta non valida dallo script: controlla il deployment' };
     const q = loadJSON('queue', []);
@@ -169,7 +170,7 @@ async function loadSessions() {
     saveJSON('sessions', r.sessions);
   } catch (e) {
     state.sessions = loadJSON('sessions', []);
-    if (e.message === 'config') { showView('settings'); setStatus('Configura lo script', 'warn'); return; }
+    if (e.message === 'config' || e.message === 'url') { showView('settings'); setStatus('Configura lo script', 'warn'); return; }
     setStatus(state.sessions.length ? 'Offline: dati salvati' : 'Errore: ' + e.message, state.sessions.length ? 'warn' : 'error');
   }
   if (!state.sessions.length) { renderEmpty(); return; }
@@ -391,6 +392,12 @@ function init() {
   $('#cfg-token').value = state.cfg.token;
   $('#save-cfg').addEventListener('click', async () => {
     state.cfg = { url: $('#cfg-url').value.trim(), token: $('#cfg-token').value.trim() };
+    if (!state.cfg.url) { setStatus('Manca l\'indirizzo dello script', 'error'); return; }
+    if (!state.cfg.token) { setStatus('Manca la chiave segreta', 'error'); return; }
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(state.cfg.url)) {
+      setStatus('L\'indirizzo deve iniziare con https://script.google.com e finire con /exec', 'error');
+      return;
+    }
     saveJSON('cfg', state.cfg);
     try {
       const r = await call({ action: 'sessions' });
