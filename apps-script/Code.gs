@@ -1,10 +1,11 @@
 /**
- * Allenamento: API per la web app.
- * Va incollato nel Google Sheet "Ricettario Fitness" (Estensioni > Apps Script).
- * Legge e scrive le schede Diario e Peso. Ogni richiesta deve portare il TOKEN
- * salvato nelle proprietà dello script (Impostazioni progetto > Proprietà script).
+ * Ricettario Fitness: API unica per le web app Allenamento e Cucina.
+ * Lo stesso file va bene in entrambi i progetti Apps Script (quello collegato al
+ * foglio e quello separato "Cucina"): così non importa in quale lo incolli.
+ * Ogni progetto ha la sua chiave TOKEN nelle proprietà dello script.
  */
 
+const SHEET_ID = '1ELsDtcK3Yozxv_-FUQ54JHBcdcaVM33LnSwtJLqpZBs';
 const TZ = 'Europe/Rome';
 const DIARIO = 'Diario';
 const PESO = 'Peso';
@@ -43,6 +44,9 @@ function handle_(p) {
       case 'saveSet': result = saveSet_(p); break;
       case 'peso': result = { ok: true, peso: pesoInfo_(p.date) }; break;
       case 'savePeso': result = savePeso_(p); break;
+      case 'data': result = { ok: true, data: data_() }; break;
+      case 'toggleSpesa': result = toggleSpesa_(p); break;
+      case 'togglePrep': result = togglePrep_(p); break;
       default: result = { ok: false, error: 'Azione sconosciuta' };
     }
     if (result.ok && p.id) CacheService.getScriptCache().put('done_' + p.id, '1', 21600);
@@ -79,7 +83,7 @@ function numOrBlank_(x) {
 // Colonne del Diario: A Data, B Esercizio, C Carico, D-F Rip serie 1-3, G Obiettivo,
 // H Prossima volta, I Allenamento n., J Scheda, K Serie, L Rip max, M Note.
 function readDiario_() {
-  const sh = SpreadsheetApp.getActive().getSheetByName(DIARIO);
+  const sh = book_().getSheetByName(DIARIO);
   const last = sh.getLastRow();
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, 13).getValues().map(function (r, i) {
@@ -125,7 +129,7 @@ function sessionRows_(n) {
 }
 
 function saveSet_(p) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(DIARIO);
+  const sh = book_().getSheetByName(DIARIO);
   const row = Number(p.row);
   if (!(row >= 2)) return { ok: false, error: 'Riga non valida' };
   const ex = String(sh.getRange(row, 2).getValue());
@@ -150,7 +154,7 @@ function saveSet_(p) {
 // Colonne di Peso: A Settimana, B Dal, C-E Peso 1-3, F Media, G Variazione,
 // H Massa grassa, I Massa muscolare, J Acqua.
 function pesoRow_(dateStr) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(PESO);
+  const sh = book_().getSheetByName(PESO);
   const last = sh.getLastRow();
   const values = sh.getRange(2, 1, last - 1, 10).getValues();
   const parts = String(dateStr).split('-').map(Number);
@@ -192,4 +196,94 @@ function savePeso_(p) {
   });
   SpreadsheetApp.flush();
   return { ok: true, peso: pesoInfo_(p.date) };
+}
+
+// ---------- Cucina: menu, ricette, spesa, preparazione ----------
+
+function book_() {
+  return SpreadsheetApp.openById(SHEET_ID);
+}
+
+function values_(name) {
+  const sh = book_().getSheetByName(name);
+  if (!sh) throw new Error('Manca la scheda ' + name);
+  const last = sh.getLastRow();
+  const cols = sh.getLastColumn();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, cols).getValues();
+}
+
+function num_(x) {
+  return typeof x === 'number' ? x : null;
+}
+
+function str_(x) {
+  return x === null || x === undefined ? '' : String(x);
+}
+
+function data_() {
+  // Ricette: A Piatto, B Pasto, C kcal, D Proteine, E Tempo, F Ingredienti, G Come si fa,
+  // H Proteina principale, I Frigo, J Congelabile, K Costo, L Provato, M Voto, N Note.
+  const ricette = values_('Ricette').filter(function (r) { return r[0]; }).map(function (r) {
+    return {
+      nome: str_(r[0]), pasto: str_(r[1]), kcal: num_(r[2]), proteine: num_(r[3]),
+      tempo: num_(r[4]), ingredienti: str_(r[5]), come: str_(r[6]), proteina: str_(r[7]),
+      frigo: num_(r[8]), congelabile: r[9] === true, costo: num_(r[10]),
+      provato: r[11] === true, voto: num_(r[12]), note: str_(r[13])
+    };
+  });
+
+  // Menu settimana: A Giorno, B Pranzo, C Cena, D Colazione, E Spuntino mattina,
+  // F Spuntino pomeriggio, G kcal, H Proteine, I Da dove.
+  const menu = values_('Menu settimana').filter(function (r) { return r[0]; }).map(function (r) {
+    return {
+      giorno: str_(r[0]), pranzo: str_(r[1]), cena: str_(r[2]), colazione: str_(r[3]),
+      spuntino1: str_(r[4]), spuntino2: str_(r[5]), kcal: num_(r[6]), proteine: num_(r[7]),
+      daDove: str_(r[8])
+    };
+  });
+
+  // Spesa: A Prodotto, B Quantità, C Per, D Preso. Una riga senza casella è un titolo di reparto.
+  const spesa = values_('Spesa').map(function (r, i) {
+    return {
+      row: i + 2, prodotto: str_(r[0]), quantita: str_(r[1]), per: str_(r[2]),
+      preso: r[3] === true,
+      haCasella: (r[3] === true || r[3] === false) && (str_(r[1]) !== '' || str_(r[2]) !== '')
+    };
+  }).filter(function (r) { return r.prodotto; });
+
+  // Preparazione (facoltativa): A Quando, B Cosa prepari, C Porzioni, D Tempo, E Come organizzarti, F Fatto.
+  let preparazione = [];
+  if (book_().getSheetByName('Preparazione')) {
+    preparazione = values_('Preparazione').map(function (r, i) {
+      return {
+        row: i + 2, quando: str_(r[0]), cosa: str_(r[1]), porzioni: str_(r[2]),
+        tempo: str_(r[3]), come: str_(r[4]), fatto: r[5] === true
+      };
+    }).filter(function (r) { return r.quando || r.cosa; });
+  }
+
+  return { ricette: ricette, menu: menu, spesa: spesa, preparazione: preparazione };
+}
+
+function togglePrep_(p) {
+  const sh = book_().getSheetByName('Preparazione');
+  const row = Number(p.row);
+  if (!sh || !(row >= 2)) return { ok: false, error: 'Riga non valida' };
+  if (str_(sh.getRange(row, 2).getValue()) !== p.cosa) {
+    return { ok: false, error: 'Le preparazioni sono cambiate: ricarica' };
+  }
+  sh.getRange(row, 6).setValue(p.fatto === true);
+  return { ok: true };
+}
+
+function toggleSpesa_(p) {
+  const sh = book_().getSheetByName('Spesa');
+  const row = Number(p.row);
+  if (!(row >= 2)) return { ok: false, error: 'Riga non valida' };
+  if (str_(sh.getRange(row, 1).getValue()) !== p.prodotto) {
+    return { ok: false, error: 'La lista della spesa è cambiata: ricarica' };
+  }
+  sh.getRange(row, 4).setValue(p.preso === true);
+  return { ok: true };
 }
