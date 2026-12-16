@@ -15,6 +15,24 @@ const BODYWEIGHT = {
   'Alzate laterali con manubri': 'Alzate laterali con bottiglie d\'acqua'
 };
 
+// Riscaldamento mostrato in cima a ogni allenamento, uguale a quello della scheda Allenamento.
+const WARMUP = {
+  common: [
+    '5 min di cardio leggero: bici, ellittica o camminata e corsa piano',
+    'Mobilit\u00e0, 10 per tipo: rotazioni delle spalle all\'indietro, cerchi con le braccia, rotazioni delle anche, 10 squat a corpo libero, 10 affondi alternati'
+  ],
+  A: [
+    'Spalle (importante dopo il fastidio della prima volta): 10 rotazioni delle braccia tese avanti e indietro e 10 alzate laterali senza peso',
+    '1 serie di avvicinamento di goblet squat: 10 ripetizioni con circa met\u00e0 del carico',
+    '1 serie di avvicinamento di panca: 10 ripetizioni con manubri leggeri'
+  ],
+  B: [
+    '10 ponti glutei a terra e 10 inclinazioni del busto in avanti a gambe tese (good morning a corpo libero)',
+    '1 serie di avvicinamento di leg press: 10 ripetizioni con circa met\u00e0 del carico',
+    '1 serie di avvicinamento di stacco rumeno: 10 ripetizioni con manubri leggeri, per sentire la posizione della schiena'
+  ]
+};
+
 const state = {
   cfg: loadJSON('cfg', { url: '', token: '' }),
   sessions: [],
@@ -235,9 +253,59 @@ function makeStepper(value, step, label) {
   return { wrap, input };
 }
 
+// Riscaldamento fisso, uguale per tutti, più due esercizi specifici per scheda.
+const WARMUP_BASE = [
+  '5 minuti di cardio leggero: bici, ellittica o corsa lenta',
+  'Mobilità: 10 rotazioni di spalle avanti e indietro, 10 cerchi con le anche, 10 per caviglia',
+  '10 squat a corpo libero e 10 affondi alternati'
+];
+const WARMUP_SPECIFIC = {
+  A: ['Goblet squat: 1 serie da 10 con metà del peso di lavoro', 'Panca con manubri: 1 serie da 10 con metà del peso'],
+  B: ['Leg press: 1 serie da 12 con metà del peso di lavoro', 'Stacco rumeno: 10 ripetizioni senza pesi, solo il movimento del bacino']
+};
+
+function renderWarmup(box) {
+  const s = state.sessions[state.index];
+  if (!s) return;
+  const items = WARMUP_BASE.concat(state.bodyweight ? [] : (WARMUP_SPECIFIC[s.scheda] || []));
+  const key = 'warmup_' + s.n;
+  const done = loadJSON(key, {});
+  const el = document.createElement('article');
+  el.className = 'card exercise warmup';
+  el.innerHTML = `<div class="ex-head"><h2 class="ex-name">Riscaldamento</h2><span class="ex-goal">8-10 min</span></div>
+    <div class="ex-hint">Spunta mentre lo fai. Non si salva nel foglio.</div>`;
+  items.forEach((text, i) => {
+    const row = document.createElement('label');
+    row.className = 'warmup-item';
+    row.innerHTML = `<input type="checkbox" ${done[i] ? 'checked' : ''}><span></span>`;
+    $('span', row).textContent = text;
+    $('input', row).addEventListener('change', (e) => {
+      done[i] = e.target.checked;
+      saveJSON(key, done);
+      el.classList.toggle('saved', items.every((_, j) => done[j]));
+    });
+    el.appendChild(row);
+  });
+  if (items.every((_, j) => done[j])) el.classList.add('saved');
+  box.appendChild(el);
+}
+
+function renderWarmup(box) {
+  const s = state.sessions[state.index];
+  const extra = (s && WARMUP[s.scheda]) || [];
+  const el = document.createElement('details');
+  el.className = 'card warmup';
+  el.open = !state.rows.some((r) => r.reps[0] != null);
+  el.innerHTML = `<summary><h2 class="ex-name">Riscaldamento</h2><span class="ex-goal">circa 10 min</span></summary>
+    <ol>${WARMUP.common.concat(extra).map((t) => `<li>${t}</li>`).join('')}</ol>`;
+  box.appendChild(el);
+}
+
 function renderExercises() {
   const box = $('#exercises');
   box.innerHTML = '';
+  if (state.rows.length) renderWarmup(box);
+  if (state.rows.length) renderWarmup(box);
   const tpl = $('#tpl-exercise');
   state.rows.forEach((r) => {
     const node = tpl.content.firstElementChild.cloneNode(true);
