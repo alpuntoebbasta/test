@@ -64,6 +64,10 @@ function todayStr() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+function esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
 function nice(n) {
   return n == null || n === '' ? '—' : Number(n).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 }
@@ -240,150 +244,231 @@ function stepper(root, step, min = 0) {
   return input;
 }
 
-function makeStepper(value, step, label) {
+function makeStepper(value, step, label, placeholder) {
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<div class="set-label">${label}</div>
+  wrap.className = 'set-row';
+  wrap.innerHTML = `<div class="set-label"></div>
     <div class="stepper">
       <button type="button" class="minus" aria-label="Meno">−</button>
-      <input type="number" inputmode="numeric">
+      <input type="number" inputmode="decimal">
       <button type="button" class="plus" aria-label="Più">+</button>
     </div>`;
-  const input = stepper($('.stepper', wrap), step);
+  $('.set-label', wrap).textContent = label;
+  const input = $('input', wrap);
   input.value = value ?? '';
+  if (placeholder != null) input.placeholder = String(placeholder);
+  // Con il campo vuoto, + e − partono dal valore suggerito invece che da zero.
+  const start = () => parseNum(input.value) ?? parseNum(input.placeholder) ?? 0;
+  $('.minus', wrap).addEventListener('click', () => {
+    input.value = Math.max(0, Math.round((start() - (input.value === '' ? 0 : step)) * 10) / 10);
+  });
+  $('.plus', wrap).addEventListener('click', () => {
+    input.value = Math.round((start() + (input.value === '' ? 0 : step)) * 10) / 10;
+  });
   return { wrap, input };
 }
 
-// Riscaldamento fisso, uguale per tutti, più due esercizi specifici per scheda.
-const WARMUP_BASE = [
-  '5 minuti di cardio leggero: bici, ellittica o corsa lenta',
-  'Mobilità: 10 rotazioni di spalle avanti e indietro, 10 cerchi con le anche, 10 per caviglia',
-  '10 squat a corpo libero e 10 affondi alternati'
-];
-const WARMUP_SPECIFIC = {
-  A: ['Goblet squat: 1 serie da 10 con metà del peso di lavoro', 'Panca con manubri: 1 serie da 10 con metà del peso'],
-  B: ['Leg press: 1 serie da 12 con metà del peso di lavoro', 'Stacco rumeno: 10 ripetizioni senza pesi, solo il movimento del bacino']
+// Come si fa ogni esercizio (uguale alla scheda Allenamento del foglio).
+const HOWTO = {
+  'Goblet squat con manubrio': 'Manubrio al petto, piedi poco più larghi delle spalle. Scendi finché le cosce sono parallele al pavimento, schiena dritta, ginocchia nella direzione delle punte.',
+  'Panca piana con manubri': 'Scapole strette e appoggiate alla panca. Scendi finché i manubri sono ai lati del petto, gomiti a circa 45°, poi spingi.',
+  'Lat machine presa larga': 'Tira la barra verso la parte alta del petto, petto in fuori, senza dondolare con il busto. Risali piano.',
+  'Hip thrust': 'Bordo della panca appena sotto le punte delle scapole, non i gomiti. Manubrio sulla piega dell\'anca, tibie verticali in alto. Spingi con i talloni, mento verso il petto, stringi i glutei e tieni 2 secondi in alto. Scendi in 3 secondi.',
+  'Alzate laterali con manubri': 'Braccia appena piegate, sali fino all\'altezza delle spalle, senza slancio del busto. Scendi piano.',
+  'Plank (secondi)': 'Gomiti sotto le spalle, corpo in linea dalla testa ai talloni. Spingi il pavimento lontano con gli avambracci, addome e glutei contratti.',
+  'Leg press': 'Piedi alla larghezza delle spalle. Scendi solo finché la zona lombare resta attaccata allo schienale, poi spingi senza bloccare le ginocchia.',
+  'Stacco rumeno con manubri': 'Ginocchia appena sbloccate e ferme. Porta il bacino indietro e fai scorrere i manubri lungo le gambe fino a metà tibia, schiena dritta, sguardo a terra davanti a te. Risali spingendo il bacino in avanti.',
+  'Rematore con manubrio (per lato)': 'Una mano e un ginocchio sulla panca, schiena piatta. Tira il manubrio verso il fianco, non verso la spalla.',
+  'Shoulder press con manubri seduto': 'Schiena appoggiata allo schienale. Spingi i manubri sopra la testa senza inarcare la schiena, poi scendi fino all\'altezza delle orecchie.',
+  'Curl con manubri': 'Gomiti fermi ai fianchi, palmi in avanti. Sali senza dondolare, stringi in alto, scendi in 2-3 secondi.',
+  'Push-down ai cavi': 'Gomiti attaccati ai fianchi e fermi. Spingi fino a distendere le braccia, risali piano fino al petto.',
+  'Dead bug (per lato)': 'Sdraiato, schiena attaccata a terra, braccia e gambe in alto. Estendi lentamente braccio e gamba opposti, poi cambia lato.',
+  'Squat bulgaro (per gamba)': 'Piede dietro su una sedia o sul divano. Scendi finché il ginocchio dietro sfiora il pavimento, busto dritto.',
+  'Piegamenti': 'Corpo in linea, petto quasi a terra. Se non arrivi a 8, mani su un tavolo o sul bordo del letto.',
+  'Rematore con zaino': 'Zaino carico di libri o bottiglie. Busto inclinato in avanti con la schiena dritta, tira lo zaino verso l\'ombelico.',
+  'Ponte glutei a una gamba (per lato)': 'Sdraiato, un piede a terra e l\'altra gamba tesa. Spingi con il tallone e stringi il gluteo in alto.',
+  'Pike push-up': 'A V rovesciata, fianchi in alto. Piega i gomiti portando la testa verso il pavimento, poi spingi.',
+  'Dip su sedia': 'Mani sul bordo di una sedia stabile, gambe piegate. Scendi finché i gomiti sono a 90°.'
 };
 
 function renderWarmup(box) {
   const s = state.sessions[state.index];
   if (!s) return;
-  const items = WARMUP_BASE.concat(state.bodyweight ? [] : (WARMUP_SPECIFIC[s.scheda] || []));
+  const items = WARMUP.common.concat(state.bodyweight ? [] : (WARMUP[s.scheda] || []));
   const key = 'warmup_' + s.n;
   const done = loadJSON(key, {});
-  const el = document.createElement('article');
-  el.className = 'card exercise warmup';
-  el.innerHTML = `<div class="ex-head"><h2 class="ex-name">Riscaldamento</h2><span class="ex-goal">8-10 min</span></div>
-    <div class="ex-hint">Spunta mentre lo fai. Non si salva nel foglio.</div>`;
+  const allDone = () => items.every((_, j) => done[j]);
+  const el = document.createElement('details');
+  el.className = 'card warmup' + (allDone() ? ' saved' : '');
+  el.open = !allDone() && !state.rows.some((r) => r.reps[0] != null);
+  el.innerHTML = `<summary><span class="ex-name">Riscaldamento</span><span class="ex-goal">circa 10 min</span></summary>
+    <p class="muted">Spunta mentre lo fai. Non si salva nel foglio.</p>`;
   items.forEach((text, i) => {
     const row = document.createElement('label');
     row.className = 'warmup-item';
-    row.innerHTML = `<input type="checkbox" ${done[i] ? 'checked' : ''}><span></span>`;
+    row.innerHTML = '<input type="checkbox"><span></span>';
+    $('input', row).checked = !!done[i];
     $('span', row).textContent = text;
     $('input', row).addEventListener('change', (e) => {
       done[i] = e.target.checked;
       saveJSON(key, done);
-      el.classList.toggle('saved', items.every((_, j) => done[j]));
+      el.classList.toggle('saved', allDone());
+      if (allDone()) el.open = false;
     });
     el.appendChild(row);
   });
-  if (items.every((_, j) => done[j])) el.classList.add('saved');
   box.appendChild(el);
 }
 
-function renderWarmup(box) {
+function updateProgress() {
   const s = state.sessions[state.index];
-  const extra = (s && WARMUP[s.scheda]) || [];
-  const el = document.createElement('details');
-  el.className = 'card warmup';
-  el.open = !state.rows.some((r) => r.reps[0] != null);
-  el.innerHTML = `<summary><h2 class="ex-name">Riscaldamento</h2><span class="ex-goal">circa 10 min</span></summary>
-    <ol>${WARMUP.common.concat(extra).map((t) => `<li>${t}</li>`).join('')}</ol>`;
+  if (!s) return;
+  const done = state.rows.filter((r) => r.reps[0] != null || r.reps[1] != null).length;
+  $('#session-sub').textContent = `${niceDate(s.date)} · ${done}/${state.rows.length} esercizi fatti`;
+}
+
+function summaryText(r) {
+  const reps = r.reps.slice(0, r.serie).map((x) => (x == null ? '–' : nice(x))).join(' / ');
+  const unit = isTimed(r.ex) ? ' s' : '';
+  const load = r.carico != null && r.carico !== '' ? `${nice(r.carico)} kg · ` : '';
+  return `${load}${reps}${unit}`;
+}
+
+function renderExercise(r, idx, box) {
+  const name = state.bodyweight && BODYWEIGHT[r.ex] ? BODYWEIGHT[r.ex] : r.ex;
+  const saved = r.reps[0] != null || r.reps[1] != null;
+  const el = document.createElement('article');
+  el.className = 'card exercise' + (saved ? ' saved' : '');
+
+  const head = document.createElement('div');
+  head.className = 'ex-head';
+  head.innerHTML = '<h2 class="ex-name"></h2><span class="ex-goal"></span>';
+  $('.ex-name', head).textContent = `${idx + 1}. ${name}`;
+  $('.ex-goal', head).textContent = r.obiettivo;
+  el.appendChild(head);
+
+  // Riepilogo quando è già salvato: un tocco su Modifica riapre il modulo.
+  const summary = document.createElement('div');
+  summary.className = 'ex-summary';
+  const form = document.createElement('div');
+  form.className = 'ex-form';
+  el.appendChild(summary);
+  el.appendChild(form);
+
+  const showSummary = () => {
+    summary.innerHTML = `<div class="done-line">✓ <span></span></div><div class="ex-next"></div>
+      <button type="button" class="link-btn">Modifica</button>`;
+    $('.done-line span', summary).textContent = summaryText(r);
+    $('.ex-next', summary).textContent = r.next ? `Prossima volta: ${r.next}` : '';
+    $('.link-btn', summary).addEventListener('click', () => { summary.hidden = true; form.hidden = false; });
+    summary.hidden = false;
+    form.hidden = true;
+  };
+
+  // Suggerimento per oggi e storico.
+  const info = document.createElement('div');
+  info.className = 'ex-info';
+  const tips = [];
+  const sugg = noLoad(r.ex) ? null : suggestedLoad(r);
+  if (state.bodyweight && BODYWEIGHT[r.ex]) tips.push(`<div>Al posto di: ${esc(r.ex)}</div>`);
+  if (sugg != null && !saved) tips.push(`<div class="today">Oggi: <strong>${nice(sugg)} kg</strong>${r.prev && r.prev.next === 'Aumenta' ? ' (aumentato)' : ''}</div>`);
+  if (r.prev) {
+    tips.push(`<div class="muted">Ultima volta (${shortDate(r.prev.date)}): ${esc(summaryText(Object.assign({}, r.prev, { ex: r.ex, serie: r.serie })))}</div>`);
+  } else if (!saved) {
+    tips.push(`<div class="muted">${noLoad(r.ex) ? 'Prima volta: fai quello che riesci con una buona tecnica.' : 'Prima volta: scegli un peso con cui potresti fare 3-4 ripetizioni in più.'}</div>`);
+  }
+  if (r.note) tips.push(`<div class="muted note">${esc(r.note)}</div>`);
+  info.innerHTML = tips.join('');
+  form.appendChild(info);
+
+  const howto = HOWTO[name] || HOWTO[r.ex];
+  if (howto) {
+    const d = document.createElement('details');
+    d.className = 'howto';
+    d.innerHTML = '<summary>Come si fa</summary><p></p>';
+    $('p', d).textContent = howto;
+    form.appendChild(d);
+  }
+
+  let loadInput = null;
+  if (!noLoad(r.ex)) {
+    const l = makeStepper(r.carico ?? sugg ?? '', loadStep(r.ex), 'Peso (kg)', null);
+    l.wrap.classList.add('load');
+    form.appendChild(l.wrap);
+    loadInput = l.input;
+  }
+
+  const low = lowReps(r.obiettivo);
+  const repInputs = [];
+  for (let i = 0; i < r.serie; i++) {
+    const prevRep = r.prev ? r.prev.reps[i] : null;
+    const unit = isTimed(r.ex) ? 'secondi' : 'ripetizioni';
+    const s = makeStepper(r.reps[i] ?? '', isTimed(r.ex) ? 5 : 1, `Serie ${i + 1} · ${unit}`, prevRep ?? low);
+    form.appendChild(s.wrap);
+    repInputs.push(s.input);
+  }
+
+  const note = document.createElement('input');
+  note.type = 'text';
+  note.className = 'note-input';
+  note.placeholder = 'Nota (facoltativa): es. serie 1 con 25 kg';
+  form.appendChild(note);
+
+  const btn = document.createElement('button');
+  btn.className = 'primary';
+  btn.textContent = 'Salva';
+  const result = document.createElement('div');
+  result.className = 'ex-result';
+  form.appendChild(btn);
+  form.appendChild(result);
+
+  btn.addEventListener('click', async () => {
+    const reps = repInputs.map((x) => parseNum(x.value));
+    if (reps.some((x) => x == null)) {
+      result.textContent = 'Scrivi le ripetizioni di tutte le serie (i numeri grigi sono solo suggerimenti).';
+      result.className = 'ex-result warn';
+      return;
+    }
+    const carico = loadInput ? parseNum(loadInput.value) : '';
+    if (loadInput && carico == null) {
+      result.textContent = 'Scrivi il peso che hai usato.';
+      result.className = 'ex-result warn';
+      return;
+    }
+    const notes = [state.bodyweight ? `corpo libero: ${name}` : '', note.value.trim()].filter(Boolean).join(' · ');
+    btn.disabled = true;
+    result.textContent = 'Salvo…';
+    result.className = 'ex-result';
+    const res = await send({ action: 'saveSet', row: r.row, ex: r.ex, carico, reps, note: notes });
+    btn.disabled = false;
+    if (res.ok) {
+      r.reps = reps.concat([null, null, null]).slice(0, 3);
+      r.carico = carico;
+      r.next = res.next || '';
+      if (notes) r.note = r.note && r.note.indexOf(notes) < 0 ? `${r.note} · ${notes}` : (r.note || notes);
+      saveJSON('session_' + state.sessions[state.index].n, state.rows);
+      el.classList.add('saved');
+      el.classList.toggle('queued', !!res.queued);
+      showSummary();
+      if (res.queued) $('.ex-next', summary).textContent = 'Salvato sul telefono: lo invio appena torna la rete';
+      updateProgress();
+    } else {
+      result.textContent = 'Errore: ' + res.error;
+      result.className = 'ex-result error';
+    }
+  });
+
+  if (saved) showSummary(); else summary.hidden = true;
   box.appendChild(el);
 }
 
 function renderExercises() {
   const box = $('#exercises');
   box.innerHTML = '';
-  if (state.rows.length) renderWarmup(box);
-  if (state.rows.length) renderWarmup(box);
-  const tpl = $('#tpl-exercise');
-  state.rows.forEach((r) => {
-    const node = tpl.content.firstElementChild.cloneNode(true);
-    const name = state.bodyweight && BODYWEIGHT[r.ex] ? BODYWEIGHT[r.ex] : r.ex;
-    $('.ex-name', node).textContent = name;
-    $('.ex-goal', node).textContent = r.obiettivo;
-
-    const hint = [];
-    if (state.bodyweight && BODYWEIGHT[r.ex]) hint.push(`Al posto di: ${r.ex}`);
-    if (r.prev) {
-      const reps = r.prev.reps.filter((x) => x != null).join(' / ');
-      const load = r.prev.carico != null ? `${nice(r.prev.carico)} kg · ` : '';
-      hint.push(`Ultima volta (${shortDate(r.prev.date)}): ${load}${reps}`);
-      if (r.prev.next === 'Aumenta' && !state.bodyweight) hint.push('<strong>Aumenta il carico</strong>');
-    } else {
-      hint.push(noLoad(r.ex) ? 'Prima volta: fai quello che riesci con una buona tecnica' : 'Prima volta: scegli un carico con cui potresti fare 3-4 ripetizioni in più');
-    }
-    if (r.note) hint.push(r.note.replace(/</g, '&lt;'));
-    $('.ex-hint', node).innerHTML = hint.join('<br>');
-
-    const loadField = $('.load', node);
-    const loadInput = stepper($('.stepper', loadField), loadStep(r.ex));
-    if (noLoad(r.ex)) loadField.hidden = true;
-    else loadInput.value = suggestedLoad(r) ?? '';
-
-    const sets = $('.sets', node);
-    const repInputs = [];
-    const low = lowReps(r.obiettivo);
-    for (let i = 0; i < r.serie; i++) {
-      const prevRep = r.prev ? r.prev.reps[i] : null;
-      const value = r.reps[i] ?? prevRep ?? low;
-      const unit = isTimed(r.ex) ? 'secondi' : 'ripetizioni';
-      const s = makeStepper(value, isTimed(r.ex) ? 5 : 1, `Serie ${i + 1} · ${unit}`);
-      sets.appendChild(s.wrap);
-      repInputs.push(s.input);
-    }
-
-    const result = $('.ex-result', node);
-    if (r.reps[0] != null) {
-      node.classList.add('saved');
-      result.textContent = r.next ? `Salvato · Prossima volta: ${r.next}` : 'Salvato';
-      result.className = 'ex-result ok';
-    }
-
-    const btn = $('.save-ex', node);
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      const payload = {
-        action: 'saveSet',
-        row: r.row,
-        ex: r.ex,
-        carico: noLoad(r.ex) ? '' : parseNum(loadInput.value),
-        reps: repInputs.map((x) => parseNum(x.value)),
-        note: state.bodyweight ? `corpo libero: ${name}` : ''
-      };
-      const res = await send(payload);
-      btn.disabled = false;
-      node.classList.remove('saved', 'queued');
-      if (res.ok && res.queued) {
-        node.classList.add('queued');
-        result.textContent = 'Salvato sul telefono: lo invio appena torna la rete';
-        result.className = 'ex-result warn';
-      } else if (res.ok) {
-        node.classList.add('saved');
-        r.reps = payload.reps;
-        r.carico = payload.carico;
-        r.next = res.next || '';
-        result.textContent = res.next ? `Salvato · Prossima volta: ${res.next}` : 'Salvato';
-        result.className = 'ex-result ok';
-        saveJSON('session_' + state.sessions[state.index].n, state.rows);
-      } else {
-        result.textContent = 'Errore: ' + res.error;
-        result.className = 'ex-result error';
-      }
-    });
-
-    box.appendChild(node);
-  });
+  if (!state.rows.length) return;
+  renderWarmup(box);
+  state.rows.forEach((r, i) => renderExercise(r, i, box));
+  updateProgress();
 }
 
 // ---------- peso ----------

@@ -172,3 +172,29 @@ details summary { color: var(--muted); padding: 8px 0; }
 .warmup summary::-webkit-details-marker { display: none; }
 .warmup ol { margin: 10px 0 0; padding-left: 20px; font-size: 15px; }
 .warmup li { margin: 6px 0; }
+
+/* Scheda esercizio, versione più ordinata */
+.exercise .ex-name { font-size: 17px; }
+.ex-info { font-size: 14px; margin: 6px 0 8px; display: grid; gap: 3px; }
+.ex-info .today { font-size: 15px; color: var(--text); }
+.ex-info .today strong { color: var(--accent); }
+.ex-info .note { font-style: italic; }
+.howto { margin: 4px 0 8px; font-size: 14px; }
+.howto summary { color: var(--accent); padding: 4px 0; cursor: pointer; }
+.howto p { margin: 4px 0 0; color: var(--text); line-height: 1.45; }
+.set-row { margin: 6px 0; }
+.set-row.load .set-label { color: var(--text); font-weight: 600; }
+.set-label { font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+.stepper input::placeholder { color: #5d6875; }
+.note-input { width: 100%; margin-top: 8px; font-size: 15px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #12161b; color: var(--text); }
+.ex-summary { margin-top: 6px; }
+.done-line { font-size: 18px; font-weight: 600; color: var(--accent); }
+.ex-next { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.link-btn { background: none; border: 0; color: var(--accent); font-size: 15px; padding: 8px 0 0; }
+.exercise.saved { opacity: .9; }
+.warmup summary { list-style: none; display: flex; justify-content: space-between; align-items: baseline; cursor: pointer; color: var(--text); }
+.warmup summary::-webkit-details-marker { display: none; }
+.warmup summary .ex-name { font-size: 17px; font-weight: 700; }
+.warmup.saved summary .ex-name::before { content: "✓ "; color: var(--accent); }
+.warmup-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.warmup-item input { width: 22px; height: 22px; flex: 0 0 22px; accent-color: var(--accent); margin-top: 1px; }
