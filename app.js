@@ -165,6 +165,7 @@ function noLoad(name) { return state.bodyweight || /plank|dead bug/i.test(name);
 function loadStep(name) {
   if (/leg press/i.test(name)) return 5;
   if (/lat machine|push-down|cavi/i.test(name)) return 2.5;
+  if (/manubri/i.test(name)) return 2;
   return 1;
 }
 
@@ -374,7 +375,7 @@ function renderExercise(r, idx, box) {
   if (sugg != null && !saved) tips.push(`<div class="today">Oggi: <strong>${nice(sugg)} kg</strong>${r.prev && r.prev.next === 'Aumenta' ? ' (aumentato)' : ''}</div>`);
   if (r.prev) {
     tips.push(`<div class="muted">Ultima volta (${shortDate(r.prev.date)}): ${esc(summaryText(Object.assign({}, r.prev, { ex: r.ex, serie: r.serie })))}</div>`);
-  } else if (!saved) {
+  } else if (!saved && sugg == null) {
     tips.push(`<div class="muted">${noLoad(r.ex) ? 'Prima volta: fai quello che riesci con una buona tecnica.' : 'Prima volta: scegli un peso con cui potresti fare 3-4 ripetizioni in più.'}</div>`);
   }
   if (r.note) tips.push(`<div class="muted note">${esc(r.note)}</div>`);

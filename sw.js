@@ -1,6 +1,6 @@
 // Tiene in cache i file dell'app, così si apre anche senza rete.
 // Cambia VERSION a ogni modifica dei file per far scaricare la versione nuova.
-const VERSION = 'allenamento-v4';
+const VERSION = 'allenamento-v5';
 const FILES = [
   './',
   'index.html',
